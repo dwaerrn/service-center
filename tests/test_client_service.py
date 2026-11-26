@@ -1,13 +1,24 @@
 """Тести сервісу клієнтів (services/client_service.py) на демо-даних."""
 
+import re
+
 import pytest
 
+import config
 from db.database import load_seed
 from services.client_service import (
+    MSG_PHONE_FORMAT,
+    ClientError,
+    add_client,
+    add_device,
+    clean_email,
     get_client,
     get_client_devices,
+    normalize_phone,
     only_digits,
     search_clients,
+    update_client,
+    update_device,
 )
 
 
@@ -82,3 +93,100 @@ def test_get_client_devices(seeded):
     """Пристрої клієнта id=1 → «Apple iPhone 11» і «Lenovo IdeaPad 3 15ITL6»."""
     titles = [device.title for device in get_client_devices(seeded, 1)]
     assert titles == ["Apple iPhone 11", "Lenovo IdeaPad 3 15ITL6"]
+
+
+# --- Перевірка введених даних ---
+
+@pytest.mark.parametrize("raw", ["+380501112233", "380501112233", "0501112233",
+                                 "050 111 22 33", "+38 (050) 111-22-33"])
+def test_normalize_phone_accepts_common_formats(raw):
+    """Український номер у типовому записі → «+380501112233»."""
+    assert normalize_phone(raw) == "+380501112233"
+
+
+@pytest.mark.parametrize("raw", ["", "12345", "+1 202 555 0100", "050111223", "телефон"])
+def test_normalize_phone_rejects_bad_numbers(raw):
+    """Закороткий, іноземний або нецифровий номер → помилка формату телефону."""
+    with pytest.raises(ClientError, match=re.escape(MSG_PHONE_FORMAT)):
+        normalize_phone(raw)
+
+
+def test_clean_email():
+    """« a@b.ua » → «a@b.ua»; порожнє поле → None."""
+    assert clean_email(" a@b.ua ") == "a@b.ua"
+    assert clean_email("") is None
+    assert clean_email(None) is None
+
+
+@pytest.mark.parametrize("raw", ["abc", "a@b", "@b.ua", "a b@c.ua"])
+def test_clean_email_rejects_bad_values(raw):
+    """Пошта без «@», без крапки в домені, без імені чи з пробілом → помилка."""
+    with pytest.raises(ClientError):
+        clean_email(raw)
+
+
+# --- Додавання й редагування клієнтів ---
+
+def test_add_client(seeded):
+    """Новий клієнт з телефоном «050 111 22 33» → збережено, телефон «+380501112233»."""
+    client = add_client(seeded, "  Нечипорук Олена Вікторівна ", "050 111 22 33", "")
+    assert client.full_name == "Нечипорук Олена Вікторівна"
+    assert client.phone == "+380501112233"
+    assert client.email is None
+    assert len(search_clients(seeded)) == 19
+
+
+def test_add_client_without_name(seeded):
+    """Порожнє ПІБ → «Вкажіть ПІБ клієнта», клієнта не додано."""
+    with pytest.raises(ClientError, match="Вкажіть ПІБ"):
+        add_client(seeded, "   ", "0501112233")
+    assert len(search_clients(seeded)) == 18
+
+
+def test_add_client_with_taken_phone(seeded):
+    """Телефон, що вже належить Шевченко І. О. (інший запис) → помилка з її ПІБ."""
+    with pytest.raises(ClientError, match="Шевченко Ірина Олександрівна"):
+        add_client(seeded, "Новий Клієнт", "067 123 45 01")
+
+
+def test_update_client_keeps_own_phone(seeded):
+    """Редагування ПІБ клієнта без зміни його телефону → збережено без помилки."""
+    client = update_client(seeded, 1, "Шевченко-Коваль Ірина Олександрівна", "+380671234501",
+                           "iryna@example.com")
+    assert client.full_name == "Шевченко-Коваль Ірина Олександрівна"
+    assert client.email == "iryna@example.com"
+
+
+def test_update_client_to_taken_phone(seeded):
+    """Зміна телефону клієнта id=1 на телефон клієнта id=2 → помилка з ПІБ клієнта id=2."""
+    with pytest.raises(ClientError, match="Коваленко Максим Ігорович"):
+        update_client(seeded, 1, "Шевченко Ірина Олександрівна", "+380502345612")
+
+
+# --- Пристрої ---
+
+def test_add_device(seeded):
+    """Новий ноутбук клієнту id=2, порожній серійний номер → додано, serial_number = None."""
+    device = add_device(seeded, 2, config.DEVICE_TYPES[2], " ASUS ", "TUF Gaming F15", "  ")
+    assert device.title == "ASUS TUF Gaming F15"
+    assert device.type == "Ноутбук"
+    assert device.serial_number is None
+    assert len(get_client_devices(seeded, 2)) == 2
+
+
+@pytest.mark.parametrize("device_type, brand, model, message", [
+    ("Телевізор", "LG", "OLED55", "тип пристрою"),
+    ("Смартфон", "", "A52", "виробника"),
+    ("Смартфон", "Samsung", " ", "модель"),
+])
+def test_add_device_with_bad_fields(seeded, device_type, brand, model, message):
+    """Невідомий тип, порожній виробник або модель → помилка з поясненням."""
+    with pytest.raises(ClientError, match=message):
+        add_device(seeded, 2, device_type, brand, model)
+
+
+def test_update_device(seeded):
+    """Зміна моделі й серійного номера пристрою id=1 → збережено нові значення."""
+    device = update_device(seeded, 1, "Смартфон", "Apple", "iPhone 11 Pro", "NEW123")
+    assert device.title == "Apple iPhone 11 Pro"
+    assert device.serial_number == "NEW123"
