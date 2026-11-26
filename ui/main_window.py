@@ -7,7 +7,7 @@
 
 import sqlite3
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -31,13 +31,12 @@ ROLE_TABS = {
 class MainWindow(QMainWindow):
     """Головне вікно для працівника, який увійшов у програму."""
 
-    # Сигнал «Вийти»: main.py у відповідь знову показує вікно входу.
-    logout_requested = Signal()
-
     def __init__(self, conn: sqlite3.Connection, employee: Employee) -> None:
         super().__init__()
         self.conn = conn
         self.employee = employee
+        # True, якщо вікно закрито кнопкою «Вийти»: тоді main.py знову покаже вхід.
+        self.logged_out = False
         self.setWindowTitle(f"ФіксПоінт — {employee.full_name} ({employee.role})")
         self.resize(1100, 700)
         self._build_ui()
@@ -95,6 +94,6 @@ class MainWindow(QMainWindow):
         return placeholder
 
     def logout(self) -> None:
-        """Закриває вікно й повідомляє main.py, що користувач вийшов."""
-        self.logout_requested.emit()
+        """Закриває вікно з позначкою, що користувач вийшов (а не закрив програму)."""
+        self.logged_out = True
         self.close()
