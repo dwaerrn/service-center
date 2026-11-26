@@ -2,6 +2,8 @@
 
 Перевіряють, що таблиці створюються, а обмеження схеми (зовнішні ключі,
 CHECK, UNIQUE) не дозволяють записати некоректні дані.
+
+Тести розроблено з використанням технологій штучного інтелекту (Claude, Anthropic).
 """
 
 import sqlite3
@@ -30,9 +32,11 @@ def add_order(conn: sqlite3.Connection) -> int:
     device_id = execute(conn, "INSERT INTO devices (client_id, type, brand, model) "
                               "VALUES (?, ?, ?, ?)", (client_id, "Смартфон", "Samsung", "A52"))
     receiver_id = execute(conn, "INSERT INTO employees (full_name, login, password_hash, role) "
-                                "VALUES (?, ?, ?, ?)", ("Приймальник", "rec", "x$y", config.ROLE_RECEIVER))
-    return execute(conn, "INSERT INTO orders (order_number, device_id, receiver_id, problem_description) "
-                         "VALUES (?, ?, ?, ?)", ("SC-2026-0001", device_id, receiver_id, "Не вмикається"))
+                                "VALUES (?, ?, ?, ?)",
+                          ("Приймальник", "rec", "x$y", config.ROLE_RECEIVER))
+    return execute(conn, "INSERT INTO orders (order_number, device_id, receiver_id, "
+                         "problem_description) VALUES (?, ?, ?, ?)",
+                   ("SC-2026-0001", device_id, receiver_id, "Не вмикається"))
 
 
 def table_names(conn: sqlite3.Connection) -> set[str]:
