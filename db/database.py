@@ -1,4 +1,4 @@
-"""Робота з базою даних SQLite: підключення, створення таблиць і виконання запитів.
+"""Робота з базою даних SQLite: підключення, створення таблиць, демо-дані і запити.
 
 Це єдиний модуль, який напряму звертається до sqlite3. Сервіси (шар бізнес-логіки)
 отримують підключення через get_connection() і виконують запити через
@@ -12,7 +12,7 @@ execute(), fetch_one() та fetch_all(), передаючи дані лише я
 import sqlite3
 from pathlib import Path
 
-from config import DB_PATH, SCHEMA_PATH
+from config import DB_PATH, SCHEMA_PATH, SEED_PATH
 
 
 def get_connection(db_path: str | Path = DB_PATH) -> sqlite3.Connection:
@@ -30,8 +30,44 @@ def get_connection(db_path: str | Path = DB_PATH) -> sqlite3.Connection:
 
 def init_schema(conn: sqlite3.Connection) -> None:
     """Створює всі таблиці з файлу schema.sql (якщо їх ще немає)."""
-    sql = Path(SCHEMA_PATH).read_text(encoding="utf-8")
-    conn.executescript(sql)
+    run_script(conn, SCHEMA_PATH)
+
+
+def load_seed(conn: sqlite3.Connection) -> None:
+    """Заповнює порожню БД демо-даними з файлу seed.sql."""
+    run_script(conn, SEED_PATH)
+
+
+def run_script(conn: sqlite3.Connection, script_path: str | Path) -> None:
+    """Виконує SQL-файл цілком в одній транзакції.
+
+    Без BEGIN/COMMIT SQLite зберігав би на диск кожну команду окремо — це повільно.
+    В одній транзакції файл виконується швидко і або повністю, або (при помилці) ніяк.
+    """
+    sql = Path(script_path).read_text(encoding="utf-8")
+    try:
+        conn.executescript(f"BEGIN;\n{sql}\nCOMMIT;")
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+
+
+def init_database(db_path: str | Path = DB_PATH, reset: bool = False) -> sqlite3.Connection:
+    """Готує БД до роботи і повертає підключення до неї.
+
+    Якщо файлу БД ще немає, він створюється і заповнюється демо-даними.
+    reset=True (параметр запуску --reset-db) спочатку видаляє старий файл,
+    тобто БД перестворюється з чистими демо-даними.
+    """
+    path = Path(db_path)
+    if reset and path.exists():
+        path.unlink()
+    is_new = not path.exists()
+    conn = get_connection(path)
+    init_schema(conn)
+    if is_new:
+        load_seed(conn)
+    return conn
 
 
 def execute(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> int:
