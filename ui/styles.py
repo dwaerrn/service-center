@@ -38,6 +38,19 @@ QFrame#card {{
     border-radius: 10px;
 }}
 
+QFrame#header {{
+    background-color: {SURFACE};
+    border-bottom: 1px solid {BORDER};
+}}
+QLabel#brand {{
+    font-size: 15pt;
+    font-weight: 600;
+    color: {PRIMARY};
+}}
+QLabel#userName {{
+    font-weight: 600;
+}}
+
 QLabel#title {{
     font-size: 20pt;
     font-weight: 600;
