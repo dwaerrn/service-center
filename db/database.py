@@ -25,7 +25,15 @@ def get_connection(db_path: str | Path = DB_PATH) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     # У SQLite перевірка зовнішніх ключів за замовчуванням вимкнена.
     conn.execute("PRAGMA foreign_keys = ON")
+    # Вбудовані LOWER() і LIKE в SQLite не враховують регістр лише для латиниці,
+    # тому для пошуку за ПІБ реєструємо власну функцію py_lower() на основі str.lower().
+    conn.create_function("py_lower", 1, to_lower, deterministic=True)
     return conn
+
+
+def to_lower(value: str | None) -> str | None:
+    """Переводить текст у нижній регістр (з кирилицею); для SQL-функції py_lower()."""
+    return value.lower() if value is not None else None
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
