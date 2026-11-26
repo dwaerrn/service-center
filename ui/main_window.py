@@ -1,8 +1,7 @@
-"""Головне вікно програми: шапка з поточним користувачем і вкладки розділів.
+"""Головне вікно: шапка з поточним користувачем і вкладки, доступні його ролі.
 
-Набір вкладок залежить від ролі працівника (словник ROLE_TABS). Поки розділи
-не реалізовані, на їхньому місці показується заглушка; кожну заглушку згодом
-замінить окремий модуль вкладки (orders_tab.py, clients_tab.py тощо).
+Права доступу до розділів — лише в ROLE_TABS. Нереалізовані розділи — заглушки
+в _create_tab(); нова вкладка підключається там же.
 """
 
 import sqlite3
@@ -13,6 +12,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QPushBu
 
 import config
 from models.employee import Employee
+from ui.clients_tab import ClientsTab
 
 TAB_ORDERS = "Замовлення"
 TAB_CLIENTS = "Клієнти"
@@ -20,7 +20,7 @@ TAB_PARTS = "Запчастини"
 TAB_EMPLOYEES = "Працівники"
 TAB_REPORTS = "Звіти"
 
-# Які вкладки бачить кожна роль (у порядку відображення).
+# Доступ до розділів за роллю (порядок = порядок вкладок).
 ROLE_TABS = {
     config.ROLE_ADMIN: [TAB_ORDERS, TAB_CLIENTS, TAB_PARTS, TAB_EMPLOYEES, TAB_REPORTS],
     config.ROLE_RECEIVER: [TAB_ORDERS, TAB_CLIENTS],
@@ -35,7 +35,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.conn = conn
         self.employee = employee
-        # True, якщо вікно закрито кнопкою «Вийти»: тоді main.py знову покаже вхід.
+        # Читає main.py: True → показати вхід знову, False → завершити програму.
         self.logged_out = False
         self.setWindowTitle(f"ФіксПоінт — {employee.full_name} ({employee.role})")
         self.resize(1100, 700)
@@ -87,7 +87,9 @@ class MainWindow(QMainWindow):
         return header
 
     def _create_tab(self, tab_name: str) -> QWidget:
-        """Повертає віджет вкладки. Поки що для всіх розділів — заглушка."""
+        """Повертає віджет вкладки; для ще не реалізованих розділів — заглушку."""
+        if tab_name == TAB_CLIENTS:
+            return ClientsTab(self.conn)
         placeholder = QLabel(f"Розділ «{tab_name}» у розробці")
         placeholder.setObjectName("subtitle")
         placeholder.setAlignment(Qt.AlignCenter)

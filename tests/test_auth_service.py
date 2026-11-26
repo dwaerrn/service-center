@@ -1,4 +1,7 @@
-"""Тести сервісу автентифікації (services/auth_service.py)."""
+"""Тести сервісу автентифікації (services/auth_service.py).
+
+Тести розроблено з використанням технологій штучного інтелекту (Claude, Anthropic).
+"""
 
 import pytest
 
