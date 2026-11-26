@@ -12,6 +12,13 @@ def format_date(value: str | None) -> str:
     return datetime.strptime(value, DB_DATETIME_FORMAT).strftime("%d.%m.%Y")
 
 
+def format_money(value: float | None) -> str:
+    """3400.0 → «3 400,00 грн»; None → порожній рядок."""
+    if value is None:
+        return ""
+    return f"{value:,.2f}".replace(",", " ").replace(".", ",") + " грн"
+
+
 def format_phone(phone: str) -> str:
     """«+380671234501» → «+38 (067) 123-45-01»; інший формат повертається без змін."""
     if len(phone) != 13 or not phone.startswith("+380"):

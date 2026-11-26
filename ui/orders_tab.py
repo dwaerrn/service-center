@@ -1,0 +1,178 @@
+"""Вкладка «Замовлення»: фільтри (номер, статус, майстер, період) і таблиця замовлень.
+
+Майстер бачить лише свої замовлення: фільтр майстра для нього прихований, а в
+get_orders() завжди йде його id.
+"""
+
+import sqlite3
+
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
+
+import config
+from models.employee import Employee
+from models.order import Order
+from services.order_service import get_masters, get_orders
+from ui.formatting import format_date, format_money
+from ui.styles import STATUS_COLORS, TEXT_MUTED
+
+COLUMNS = ["Номер", "Прийнято", "Клієнт", "Пристрій", "Несправність", "Майстер", "Статус",
+           "Вартість"]
+COLUMN_NUMBER = 0
+COLUMN_PROBLEM = 4
+COLUMN_MASTER = 5
+COLUMN_STATUS = 6
+COLUMN_COST = 7
+
+ALL_STATUSES = "Усі статуси"
+ALL_MASTERS = "Усі майстри"
+NO_MASTER = "не призначено"
+
+
+class OrdersTab(QWidget):
+    def __init__(self, conn: sqlite3.Connection, employee: Employee, parent=None) -> None:
+        super().__init__(parent)
+        self.conn = conn
+        self.employee = employee
+        self.is_master = employee.role == config.ROLE_MASTER
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.addLayout(self._build_filters())
+        layout.addWidget(self._build_table())
+
+    def _build_filters(self) -> QHBoxLayout:
+        """Будь-яка зміна фільтра одразу перезапитує список."""
+        self.number_edit = QLineEdit()
+        self.number_edit.setPlaceholderText("Пошук за номером")
+        self.number_edit.setClearButtonEnabled(True)
+        self.number_edit.textChanged.connect(self.refresh)
+
+        self.status_combo = QComboBox()
+        self.status_combo.addItem(ALL_STATUSES, None)
+        for status in config.STATUSES:
+            self.status_combo.addItem(status, status)
+        self.status_combo.currentIndexChanged.connect(self.refresh)
+
+        # Комбобокс створюється й для майстра (refresh() читає його), але не показується.
+        self.master_combo = QComboBox()
+        self.master_combo.addItem(ALL_MASTERS, None)
+        for master in get_masters(self.conn):
+            self.master_combo.addItem(master.full_name, master.id)
+        self.master_combo.currentIndexChanged.connect(self.refresh)
+
+        filters = QHBoxLayout()
+        filters.addWidget(self.number_edit, stretch=1)
+        filters.addWidget(self.status_combo)
+        if not self.is_master:
+            filters.addWidget(self.master_combo)
+        filters.addSpacing(12)
+        filters.addLayout(self._build_period())
+        filters.addSpacing(12)
+        self.count_label = QLabel()
+        self.count_label.setObjectName("subtitle")
+        filters.addWidget(self.count_label)
+        return filters
+
+    def _build_period(self) -> QHBoxLayout:
+        """Період вимкнений за замовчуванням; увімкнений — з 1-го числа місяця по сьогодні."""
+        today = QDate.currentDate()
+        self.period_check = QCheckBox("Період з")
+        self.date_from = self._date_edit(QDate(today.year(), today.month(), 1))
+        self.date_to = self._date_edit(today)
+        self.date_from.setEnabled(False)
+        self.date_to.setEnabled(False)
+        self.period_check.toggled.connect(self._on_period_toggled)
+
+        period = QHBoxLayout()
+        period.addWidget(self.period_check)
+        period.addWidget(self.date_from)
+        period.addWidget(QLabel("по"))
+        period.addWidget(self.date_to)
+        return period
+
+    def _date_edit(self, date: QDate) -> QDateEdit:
+        edit = QDateEdit(date)
+        edit.setCalendarPopup(True)
+        edit.setDisplayFormat("dd.MM.yyyy")
+        edit.dateChanged.connect(self.refresh)
+        return edit
+
+    def _on_period_toggled(self, checked: bool) -> None:
+        self.date_from.setEnabled(checked)
+        self.date_to.setEnabled(checked)
+        self.refresh()
+
+    def _build_table(self) -> QTableWidget:
+        """Лише перегляд: виділення рядком, без редагування в клітинках."""
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table.verticalHeader().hide()
+        self.table.setAlternatingRowColors(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setWordWrap(False)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        # Опис несправності буває довгим — забирає вільне місце й обрізається «…».
+        header.setSectionResizeMode(COLUMN_PROBLEM, QHeaderView.Stretch)
+        # Майстру колонка «Майстер» нічого не дає: у його списку там скрізь він сам.
+        self.table.setColumnHidden(COLUMN_MASTER, self.is_master)
+        return self.table
+
+    def refresh(self) -> None:
+        orders = get_orders(self.conn, **self._filter_values())
+        self.table.setRowCount(len(orders))
+        for row, order in enumerate(orders):
+            self._fill_row(row, order)
+        self.count_label.setText(f"Знайдено: {len(orders)}")
+
+    def _filter_values(self) -> dict:
+        """Значення фільтрів у вигляді аргументів get_orders()."""
+        values = {
+            "number": self.number_edit.text(),
+            "status": self.status_combo.currentData(),
+            "master_id": self.employee.id if self.is_master else self.master_combo.currentData(),
+        }
+        if self.period_check.isChecked():
+            values["date_from"] = self.date_from.date().toString("yyyy-MM-dd")
+            values["date_to"] = self.date_to.date().toString("yyyy-MM-dd")
+        return values
+
+    def _fill_row(self, row: int, order: Order) -> None:
+        """id замовлення зберігається в UserRole першої клітинки рядка."""
+        values = [order.order_number, format_date(order.created_at), order.client_name,
+                  order.device_title, order.problem_description,
+                  order.master_name or NO_MASTER, order.status, self._cost_text(order)]
+        for column, value in enumerate(values):
+            self.table.setItem(row, column, QTableWidgetItem(value))
+        self.table.item(row, COLUMN_NUMBER).setData(Qt.UserRole, order.id)
+        self.table.item(row, COLUMN_PROBLEM).setToolTip(order.problem_description)
+        if order.master_id is None:
+            self.table.item(row, COLUMN_MASTER).setForeground(QColor(TEXT_MUTED))
+        self.table.item(row, COLUMN_COST).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        status_item = self.table.item(row, COLUMN_STATUS)
+        status_item.setBackground(QColor(STATUS_COLORS[order.status]))
+        status_item.setTextAlignment(Qt.AlignCenter)
+
+    @staticmethod
+    def _cost_text(order: Order) -> str:
+        """Остаточна вартість, а поки її немає — орієнтовна зі знаком «≈»."""
+        if order.final_cost is not None:
+            return format_money(order.final_cost)
+        if order.estimated_cost is not None:
+            return "≈ " + format_money(order.estimated_cost)
+        return ""
+
+    def selected_order_id(self) -> int | None:
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        return self.table.item(row, COLUMN_NUMBER).data(Qt.UserRole)
