@@ -23,6 +23,19 @@ TEXT ="#1f2328"
 TEXT_MUTED = "#57606a"
 DANGER = "#b42318"          # повідомлення про помилки
 
+# Фон клітинки статусу в таблиці замовлень: світлі тони, щоб темний текст лишався читабельним.
+# Ключі — значення статусів з config.py.
+STATUS_COLORS = {
+    "Прийнято": "#e0ecff",               # синій — нове, ще ніхто не взявся
+    "Діагностика": "#ede4ff",            # фіолетовий — у роботі
+    "Погодження з клієнтом": "#fff1c2",  # жовтий — чекаємо на клієнта
+    "Очікує запчастину": "#ffe0c2",      # помаранчевий — чекаємо на постачання
+    "В ремонті": "#d6f0ff",              # блакитний — у роботі
+    "Готово": "#d3f5dc",                 # зелений — можна видавати
+    "Відмова": "#fadcdc",                # червоний — без ремонту
+    "Видано": "#eceff2",                 # сірий — закрите
+}
+
 STYLESHEET = f"""
 QWidget {{
     color: {TEXT};
@@ -71,6 +84,11 @@ QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainText
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {{
     border: 1px solid {PRIMARY};
+}}
+
+QLineEdit[readOnly="true"], QPlainTextEdit[readOnly="true"] {{
+    background-color: {BACKGROUND};
+    color: {TEXT_MUTED};
 }}
 
 QPushButton {{

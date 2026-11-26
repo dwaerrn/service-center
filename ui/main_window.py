@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QPushBu
 import config
 from models.employee import Employee
 from ui.clients_tab import ClientsTab
+from ui.orders_tab import OrdersTab
 
 TAB_ORDERS = "Замовлення"
 TAB_CLIENTS = "Клієнти"
@@ -88,6 +89,8 @@ class MainWindow(QMainWindow):
 
     def _create_tab(self, tab_name: str) -> QWidget:
         """Повертає віджет вкладки; для ще не реалізованих розділів — заглушку."""
+        if tab_name == TAB_ORDERS:
+            return OrdersTab(self.conn, self.employee)
         if tab_name == TAB_CLIENTS:
             return ClientsTab(self.conn)
         placeholder = QLabel(f"Розділ «{tab_name}» у розробці")
