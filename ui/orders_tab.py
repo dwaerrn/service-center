@@ -1,4 +1,4 @@
-"""Вкладка «Замовлення»: фільтри (номер, статус, майстер, період) і таблиця замовлень.
+"""Вкладка «Замовлення»: фільтри (номер, статус, майстер, період), таблиця, нове замовлення.
 
 Майстер бачить лише свої замовлення: фільтр майстра для нього прихований, а в
 get_orders() завжди йде його id.
@@ -9,13 +9,15 @@ import sqlite3
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 import config
 from models.employee import Employee
 from models.order import Order
 from services.order_service import get_masters, get_orders
+from ui.dialogs.new_order_dialog import NewOrderDialog
+from ui.dialogs.order_dialog import OrderDialog
 from ui.formatting import format_date, format_money
 from ui.styles import STATUS_COLORS, TEXT_MUTED
 
@@ -44,8 +46,26 @@ class OrdersTab(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
+        layout.addLayout(self._build_toolbar())
         layout.addLayout(self._build_filters())
         layout.addWidget(self._build_table())
+
+    def _build_toolbar(self) -> QHBoxLayout:
+        """Приймати техніку може приймальник і адміністратор — майстру кнопки не показуємо."""
+        toolbar = QHBoxLayout()
+        if self.employee.role in (config.ROLE_RECEIVER, config.ROLE_ADMIN):
+            new_button = QPushButton("Нове замовлення")
+            new_button.clicked.connect(self.new_order)
+            toolbar.addWidget(new_button)
+        open_button = QPushButton("Відкрити картку")
+        open_button.setObjectName("secondaryButton")
+        open_button.clicked.connect(self.open_order)
+        toolbar.addWidget(open_button)
+        toolbar.addStretch()
+        self.count_label = QLabel()
+        self.count_label.setObjectName("subtitle")
+        toolbar.addWidget(self.count_label)
+        return toolbar
 
     def _build_filters(self) -> QHBoxLayout:
         """Будь-яка зміна фільтра одразу перезапитує список."""
@@ -74,10 +94,6 @@ class OrdersTab(QWidget):
             filters.addWidget(self.master_combo)
         filters.addSpacing(12)
         filters.addLayout(self._build_period())
-        filters.addSpacing(12)
-        self.count_label = QLabel()
-        self.count_label.setObjectName("subtitle")
-        filters.addWidget(self.count_label)
         return filters
 
     def _build_period(self) -> QHBoxLayout:
@@ -119,6 +135,7 @@ class OrdersTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setWordWrap(False)
+        self.table.doubleClicked.connect(self.open_order)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         # Опис несправності буває довгим — забирає вільне місце й обрізається «…».
@@ -176,3 +193,26 @@ class OrdersTab(QWidget):
         if row < 0:
             return None
         return self.table.item(row, COLUMN_NUMBER).data(Qt.UserRole)
+
+    def select_order(self, order_id: int) -> None:
+        """Виділяє рядок замовлення, якщо воно є серед результатів поточних фільтрів."""
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, COLUMN_NUMBER).data(Qt.UserRole) == order_id:
+                self.table.selectRow(row)
+                return
+
+    def new_order(self) -> None:
+        dialog = NewOrderDialog(self.conn, self.employee, parent=self)
+        if dialog.exec():
+            self.refresh()
+            self.select_order(dialog.order.id)
+
+    def open_order(self) -> None:
+        order_id = self.selected_order_id()
+        if order_id is None:
+            QMessageBox.information(self, "Замовлення", "Оберіть замовлення у списку.")
+            return
+        OrderDialog(self.conn, order_id, self.employee, parent=self).exec()
+        # Картка зберігає кожну дію одразу — список оновлюємо після будь-якого закриття.
+        self.refresh()
+        self.select_order(order_id)

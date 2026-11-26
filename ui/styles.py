@@ -86,6 +86,11 @@ QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {{
     border: 1px solid {PRIMARY};
 }}
 
+QLineEdit[readOnly="true"], QPlainTextEdit[readOnly="true"] {{
+    background-color: {BACKGROUND};
+    color: {TEXT_MUTED};
+}}
+
 QPushButton {{
     background-color: {PRIMARY};
     color: white;

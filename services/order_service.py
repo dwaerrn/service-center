@@ -242,14 +242,26 @@ def change_status(conn: sqlite3.Connection, order_id: int, new_status: str,
 
 # --- Майстер і дані ремонту ---
 
+def can_assign_master(employee: Employee, order: Order) -> bool:
+    """Призначає майстра приймальник або адміністратор; після видачі — ніхто."""
+    return (employee.role in (ROLE_RECEIVER, ROLE_ADMIN)
+            and order.status != STATUS_ISSUED)
+
+
+def can_edit_repair_info(employee: Employee, order: Order) -> bool:
+    """Діагностику й вартість веде майстер цього замовлення або адміністратор; після видачі — ніхто."""
+    is_own_master = employee.role == ROLE_MASTER and order.master_id == employee.id
+    return (is_own_master or employee.role == ROLE_ADMIN) and order.status != STATUS_ISSUED
+
+
 def assign_master(conn: sqlite3.Connection, order_id: int, master_id: int,
                   employee: Employee) -> Order:
-    """Призначає або змінює майстра. Може приймальник і адміністратор, не після видачі."""
-    if employee.role not in (ROLE_RECEIVER, ROLE_ADMIN):
-        raise OrderError(MSG_NO_RIGHTS)
+    """Призначає або змінює майстра (права — can_assign_master)."""
     order = get_order_or_error(conn, order_id)
     if order.status == STATUS_ISSUED:
         raise OrderError("Замовлення вже видано — майстра змінити не можна")
+    if not can_assign_master(employee, order):
+        raise OrderError(MSG_NO_RIGHTS)
     get_active_master(conn, master_id)
     with conn:
         execute(conn, "UPDATE orders SET master_id = ? WHERE id = ?", (master_id, order_id))
@@ -259,13 +271,12 @@ def assign_master(conn: sqlite3.Connection, order_id: int, master_id: int,
 def update_repair_info(conn: sqlite3.Connection, order_id: int, diagnosis: str | None,
                        estimated_cost: float | None, final_cost: float | None,
                        employee: Employee) -> Order:
-    """Зберігає діагностику й вартість. Може майстер замовлення і адміністратор, не після видачі."""
+    """Зберігає діагностику й вартість (права — can_edit_repair_info)."""
     order = get_order_or_error(conn, order_id)
-    is_own_master = employee.role == ROLE_MASTER and order.master_id == employee.id
-    if not (is_own_master or employee.role == ROLE_ADMIN):
-        raise OrderError(MSG_NO_RIGHTS)
     if order.status == STATUS_ISSUED:
         raise OrderError("Замовлення вже видано — дані ремонту змінити не можна")
+    if not can_edit_repair_info(employee, order):
+        raise OrderError(MSG_NO_RIGHTS)
     diagnosis = (diagnosis or "").strip() or None
     check_cost(estimated_cost, "Орієнтовна вартість не може бути від'ємною")
     check_cost(final_cost, "Остаточна вартість не може бути від'ємною")
