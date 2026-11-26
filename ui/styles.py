@@ -32,6 +32,12 @@ QMainWindow, QDialog {{
     background-color: {BACKGROUND};
 }}
 
+QFrame#card {{
+    background-color: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+}}
+
 QLabel#title {{
     font-size: 20pt;
     font-weight: 600;
