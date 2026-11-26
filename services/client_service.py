@@ -1,7 +1,6 @@
-"""Робота з клієнтами та їхніми пристроями: пошук, перегляд, додавання, редагування.
+"""Клієнти та їхні пристрої: пошук, перегляд, додавання, редагування.
 
-Клієнтів і пристрої не видаляють: на них посилаються замовлення, а історія
-ремонтів має зберігатися.
+Видалення немає свідомо: на клієнтів і пристрої посилаються замовлення.
 """
 
 import sqlite3
@@ -17,7 +16,7 @@ MSG_PHONE_FORMAT = "Телефон має бути у форматі +380XXXXXXX
 class ClientError(Exception):
     """Некоректні дані клієнта чи пристрою. Текст можна показати користувачу як є."""
 
-# Список клієнтів разом із кількістю їхніх пристроїв і замовлень.
+# Базовий SELECT для списків клієнтів; підзапити рахують пристрої й замовлення одним запитом.
 CLIENTS_QUERY = """
     SELECT c.*,
            (SELECT COUNT(*) FROM devices d WHERE d.client_id = c.id) AS device_count,
@@ -33,10 +32,10 @@ def only_digits(text: str) -> str:
 
 
 def search_clients(conn: sqlite3.Connection, text: str = "") -> list[Client]:
-    """Шукає клієнтів за частиною ПІБ або номера телефону; порожній запит — усі клієнти.
+    """Пошук за частиною ПІБ (без урахування регістру) або цифрами телефону.
 
-    ПІБ порівнюється без урахування регістру. У телефоні враховуються лише цифри,
-    тому «45 01» знайде номер +380671234501.
+    Порожній запит — усі клієнти. З телефону беруться лише цифри: «45 01» знайде +380671234501.
+    Сортування за full_name побайтове: імена на Є/І/Ї опиняться перед «А».
     """
     text = text.strip()
     if not text:
@@ -78,11 +77,7 @@ def get_device(conn: sqlite3.Connection, device_id: int) -> Device | None:
 # --- Перевірка введених даних ---
 
 def normalize_phone(text: str) -> str:
-    """Приводить український номер до вигляду +380XXXXXXXXX.
-
-    Приймає типові записи: «+380671234501», «380671234501», «0671234501»,
-    з пробілами, дужками й дефісами. Інакше кидає ClientError.
-    """
+    """Нормалізує український номер до +380XXXXXXXXX (приймає 380…, 0…, з пробілами/дужками)."""
     digits = only_digits(text)
     if len(digits) == 10 and digits.startswith("0"):
         digits = "38" + digits
@@ -92,10 +87,7 @@ def normalize_phone(text: str) -> str:
 
 
 def clean_email(text: str | None) -> str | None:
-    """Повертає email без зайвих пробілів або None, якщо поле порожнє.
-
-    Перевірка навмисно проста: є «@», перед ним щось є, а після нього — крапка.
-    """
+    """Порожнє → None. Перевірка свідомо мінімальна: x@y.z без пробілів."""
     email = (text or "").strip()
     if not email:
         return None
@@ -114,7 +106,10 @@ def require_text(text: str | None, message: str) -> str:
 
 
 def check_phone_is_free(conn: sqlite3.Connection, phone: str, client_id: int | None = None) -> None:
-    """Перевіряє, що телефон не належить іншому клієнту (себе при редагуванні не враховуємо)."""
+    """Телефон зайнятий іншим клієнтом → ClientError.
+
+    client_id передається при редагуванні, щоб не спрацювати на власний номер клієнта.
+    """
     row = fetch_one(conn, "SELECT full_name FROM clients WHERE phone = ? AND id IS NOT ?",
                     (phone, client_id))
     if row:
@@ -167,8 +162,8 @@ def add_device(conn: sqlite3.Connection, client_id: int, device_type: str, brand
     """Додає клієнту новий пристрій і повертає його."""
     fields = check_device_fields(device_type, brand, model, serial_number)
     with conn:
-        device_id = execute(conn, "INSERT INTO devices (client_id, type, brand, model, serial_number) "
-                                  "VALUES (?, ?, ?, ?, ?)", (client_id, *fields))
+        device_id = execute(conn, "INSERT INTO devices (client_id, type, brand, model, "
+                                  "serial_number) VALUES (?, ?, ?, ?, ?)", (client_id, *fields))
     return get_device(conn, device_id)
 
 

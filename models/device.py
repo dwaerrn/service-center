@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 @dataclass
 class Device:
-    """Пристрій клієнта: смартфон, планшет, ноутбук або інше."""
+    """Пристрій клієнта."""
 
     id: int
     client_id: int

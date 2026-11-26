@@ -1,14 +1,13 @@
-"""Спільний вигляд програми: шрифт, кольори й таблиця стилів (QSS).
+"""Шрифт, палітра і QSS для всього застосунку (застосовується в main.py).
 
-Стиль застосовується один раз до всього застосунку у main.py, тому всі вікна
-виглядають однаково. Окремі віджети отримують особливий вигляд через
-objectName (наприклад, заголовок — "title", другорядна кнопка — "secondaryButton").
+Спеціальне оформлення — через objectName: title, subtitle, errorLabel, secondaryButton,
+card, header, brand, userName.
 """
 
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
-# Шрифти в порядку пріоритету: перший наявний у системі буде використано.
+# Qt бере перший наявний: Segoe UI — Windows, далі Linux-шрифти з кирилицею.
 FONT_FAMILIES = ["Segoe UI", "Noto Sans", "DejaVu Sans"]
 FONT_SIZE = 10
 
@@ -142,7 +141,7 @@ QHeaderView::section {{
 
 def apply_style(app: QApplication) -> None:
     """Застосовує шрифт і таблицю стилів до всього застосунку."""
-    # Fusion — однаковий базовий вигляд у Windows і Linux, тож скриншоти не залежать від ОС.
+    # Fusion — однаковий вигляд у Windows і Linux (нативні стилі по-різному ламають QSS).
     app.setStyle("Fusion")
     font = QFont()
     font.setFamilies(FONT_FAMILIES)

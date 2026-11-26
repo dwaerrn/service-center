@@ -1,9 +1,6 @@
-"""Вікно входу в програму.
+"""Вікно входу. При Accepted працівник, що увійшов, — в атрибуті employee.
 
-Користувач вводить логін і пароль; перевірку виконує auth_service.authenticate().
-Якщо вхід успішний, діалог закривається з результатом Accepted, а працівник,
-який увійшов, доступний в атрибуті employee. Інакше під полями показується
-пояснення помилки, і можна спробувати ще раз.
+Помилку показуємо під полями, а не QMessageBox: після опечатки одразу вводять пароль знову.
 """
 
 import sqlite3
@@ -56,7 +53,6 @@ class LoginWindow(QDialog):
         login_button = QPushButton("Увійти")
         login_button.setDefault(True)
 
-        # Enter у полі логіна переводить на пароль, Enter у полі пароля — виконує вхід.
         self.login_edit.returnPressed.connect(self.password_edit.setFocus)
         self.password_edit.returnPressed.connect(self.try_login)
         login_button.clicked.connect(self.try_login)

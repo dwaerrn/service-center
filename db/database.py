@@ -1,12 +1,8 @@
-"""Робота з базою даних SQLite: підключення, створення таблиць, демо-дані і запити.
+"""Доступ до SQLite: підключення, ініціалізація, хелпери запитів.
 
-Це єдиний модуль, який напряму звертається до sqlite3. Сервіси (шар бізнес-логіки)
-отримують підключення через get_connection() і виконують запити через
-execute(), fetch_one() та fetch_all(), передаючи дані лише як параметри «?».
-
-Транзакції: execute() сам не фіксує зміни. Сервіс загортає свої записи
-в блок «with conn:» — тоді всі зміни зберігаються разом, а при помилці
-скасовуються разом (наприклад, зміна статусу і запис в історію).
+Єдиний модуль, що імпортує sqlite3. execute() не комітить — сервіси загортають
+записи в «with conn:», щоб пов'язані зміни (напр. статус + рядок історії)
+фіксувались або відкочувались разом.
 """
 
 import sqlite3
@@ -16,23 +12,18 @@ from config import DB_PATH, SCHEMA_PATH, SEED_PATH
 
 
 def get_connection(db_path: str | Path = DB_PATH) -> sqlite3.Connection:
-    """Відкриває підключення до БД і вмикає потрібні налаштування.
-
-    Для тестів можна передати ":memory:" — тоді БД живе лише в пам'яті.
-    """
+    """Підключення з FK, доступом до стовпців за назвою і py_lower(). ":memory:" — для тестів."""
     conn = sqlite3.connect(db_path)
-    # Рядки результату доступні за назвою стовпця: row["full_name"].
     conn.row_factory = sqlite3.Row
-    # У SQLite перевірка зовнішніх ключів за замовчуванням вимкнена.
+    # FK у SQLite вимкнені за замовчуванням, вмикаються на кожне підключення окремо.
     conn.execute("PRAGMA foreign_keys = ON")
-    # Вбудовані LOWER() і LIKE в SQLite не враховують регістр лише для латиниці,
-    # тому для пошуку за ПІБ реєструємо власну функцію py_lower() на основі str.lower().
+    # LOWER()/LIKE у SQLite регістронезалежні лише для ASCII — для пошуку по кирилиці py_lower().
     conn.create_function("py_lower", 1, to_lower, deterministic=True)
     return conn
 
 
 def to_lower(value: str | None) -> str | None:
-    """Переводить текст у нижній регістр (з кирилицею); для SQL-функції py_lower()."""
+    """Реалізація SQL-функції py_lower()."""
     return value.lower() if value is not None else None
 
 
@@ -47,10 +38,10 @@ def load_seed(conn: sqlite3.Connection) -> None:
 
 
 def run_script(conn: sqlite3.Connection, script_path: str | Path) -> None:
-    """Виконує SQL-файл цілком в одній транзакції.
+    """Виконує SQL-файл в одній транзакції.
 
-    Без BEGIN/COMMIT SQLite зберігав би на диск кожну команду окремо — це повільно.
-    В одній транзакції файл виконується швидко і або повністю, або (при помилці) ніяк.
+    Без явного BEGIN executescript() комітить кожну команду: на повільному диску seed
+    вантажився кілька секунд. Заодно файл не може застосуватися частково.
     """
     sql = Path(script_path).read_text(encoding="utf-8")
     try:
@@ -61,11 +52,9 @@ def run_script(conn: sqlite3.Connection, script_path: str | Path) -> None:
 
 
 def init_database(db_path: str | Path = DB_PATH, reset: bool = False) -> sqlite3.Connection:
-    """Готує БД до роботи і повертає підключення до неї.
+    """Відкриває БД для роботи. Новий файл створюється із seed-даними.
 
-    Якщо файлу БД ще немає, він створюється і заповнюється демо-даними.
-    reset=True (параметр запуску --reset-db) спочатку видаляє старий файл,
-    тобто БД перестворюється з чистими демо-даними.
+    reset=True (--reset-db) спершу видаляє файл — БД повертається до чистих демо-даних.
     """
     path = Path(db_path)
     if reset and path.exists():
