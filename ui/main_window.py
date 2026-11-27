@@ -14,6 +14,7 @@ import config
 from models.employee import Employee
 from ui.clients_tab import ClientsTab
 from ui.orders_tab import OrdersTab
+from ui.parts_tab import PartsTab
 
 TAB_ORDERS = "Замовлення"
 TAB_CLIENTS = "Клієнти"
@@ -93,6 +94,8 @@ class MainWindow(QMainWindow):
             return OrdersTab(self.conn, self.employee)
         if tab_name == TAB_CLIENTS:
             return ClientsTab(self.conn)
+        if tab_name == TAB_PARTS:
+            return PartsTab(self.conn, self.employee)
         placeholder = QLabel(f"Розділ «{tab_name}» у розробці")
         placeholder.setObjectName("subtitle")
         placeholder.setAlignment(Qt.AlignCenter)
