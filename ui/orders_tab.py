@@ -192,9 +192,15 @@ class OrdersTab(QWidget):
 
     @staticmethod
     def _cost_text(order: Order) -> str:
-        """Остаточна вартість, а поки її немає — орієнтовна зі знаком «≈»."""
+        """Остаточна вартість, а поки її немає — орієнтовна зі знаком «≈».
+
+        Після відмови (і видачі після відмови) орієнтовна сума вже нічого не означає —
+        ремонту не було, тож клітинка лишається порожньою.
+        """
         if order.final_cost is not None:
             return format_money(order.final_cost)
+        if order.status in (config.STATUS_REFUSED, config.STATUS_ISSUED):
+            return ""
         if order.estimated_cost is not None:
             return "≈ " + format_money(order.estimated_cost)
         return ""
