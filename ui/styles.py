@@ -1,7 +1,7 @@
 """Шрифт, палітра і QSS для всього застосунку (застосовується в main.py).
 
 Спеціальне оформлення — через objectName: title, subtitle, errorLabel, secondaryButton,
-card, header, brand, userName.
+card, header, brand, userName, tileValue.
 """
 
 from PySide6.QtGui import QFont
@@ -74,6 +74,11 @@ QLabel#title {{
 }}
 QLabel#subtitle {{
     color: {TEXT_MUTED};
+}}
+QLabel#tileValue {{
+    font-size: 18pt;
+    font-weight: 600;
+    color: {PRIMARY};
 }}
 QLabel#errorLabel {{
     color: {DANGER};
