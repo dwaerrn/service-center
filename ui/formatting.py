@@ -46,6 +46,13 @@ def parse_money(text: str) -> float | None:
     return value
 
 
+def format_days(value: float | None) -> str:
+    """3.956 → «4,0 дн.»; None (немає даних) → «—»."""
+    if value is None:
+        return "—"
+    return f"{value:.1f}".replace(".", ",") + " дн."
+
+
 def short_name(full_name: str) -> str:
     """«Бондар Сергій Миколайович» → «Бондар С. М.»; для вузьких колонок."""
     surname, *names = full_name.split()
