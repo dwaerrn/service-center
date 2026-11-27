@@ -60,3 +60,8 @@ ALLOWED_TRANSITIONS = {
     STATUS_REFUSED: (STATUS_ISSUED,),
     STATUS_ISSUED: (),
 }
+
+# --- Склад запчастин ---
+
+# Залишок від 1 до цього числа — «мало» (жовтий у вкладці), 0 — «немає» (червоний).
+LOW_STOCK_THRESHOLD = 2

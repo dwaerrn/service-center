@@ -36,6 +36,10 @@ STATUS_COLORS = {
     "Видано": "#eceff2",                 # сірий — закрите
 }
 
+# Фон клітинки залишку у вкладці «Запчастини» (ті самі тони, що «Відмова» і «Погодження»).
+STOCK_EMPTY_COLOR = "#fadcdc"   # 0 шт. — немає на складі
+STOCK_LOW_COLOR = "#fff1c2"     # 1..LOW_STOCK_THRESHOLD — час дозамовити
+
 STYLESHEET = f"""
 QWidget {{
     color: {TEXT};
