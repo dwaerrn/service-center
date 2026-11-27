@@ -11,6 +11,7 @@ from db.database import load_seed
 from services.report_service import (
     count_orders_by_status,
     get_avg_repair_days,
+    get_master_workload,
     get_period_summary,
     get_revenue,
 )
@@ -128,3 +129,60 @@ def test_period_summary_empty(seeded):
     summary = get_period_summary(seeded, "2026-12-01", "2026-12-31")
     assert summary.orders_total == 0
     assert (summary.revenue, summary.issued_count, summary.avg_repair_days) == (0, 0, None)
+
+
+# --- Завантаженість майстрів ---
+
+def as_tuples(rows) -> list[tuple]:
+    """Рядки звіту як кортежі (id, у роботі, завершено, виручка, середній час до 0,0001)."""
+    return [(r.master_id, r.in_progress, r.completed, r.revenue,
+             None if r.avg_repair_days is None else round(r.avg_repair_days, 4)) for r in rows]
+
+
+def test_workload_november(seeded):
+    """Листопад → Бондар 7/4/4580 грн/5,58 дн., Кравчук 5/4/450 грн/3,68 дн., непризначене 1."""
+    assert as_tuples(get_master_workload(seeded, "2026-11-01", "2026-11-30")) == [
+        (3, 7, 4, 4580.0, 5.5828),
+        (4, 5, 4, 450.0, 3.681),
+        (None, 1, 0, 0, None),
+    ]
+
+
+def test_workload_all_time(seeded):
+    """Весь час → Бондар 12 завершено / 19 460 грн, Кравчук 14 / 9 670 грн."""
+    rows = as_tuples(get_master_workload(seeded, "2026-09-01", "2026-11-30"))
+    assert rows[:2] == [(3, 7, 12, 19460.0, 4.2941), (4, 5, 14, 9670.0, 3.585)]
+
+
+def test_workload_revenue_matches_total(seeded):
+    """Сума виручки майстрів за весь час = загальна виручка (29 130 грн)."""
+    rows = get_master_workload(seeded, "2026-09-01", "2026-11-30")
+    total, _ = get_revenue(seeded, "2026-09-01", "2026-11-30")
+    assert sum(r.revenue for r in rows) == total
+
+
+def test_workload_names_sorted(seeded):
+    """Майстри за ПІБ, рядок «не призначено» — останнім."""
+    names = [r.master_name for r in get_master_workload(seeded, "2026-11-01", "2026-11-30")]
+    assert names == ["Бондар Сергій Миколайович", "Кравчук Денис Олегович", "не призначено"]
+
+
+def test_workload_in_progress_ignores_period(seeded):
+    """Грудень (подій немає) → «у роботі» те саме (7 і 5), решта нулі й None."""
+    rows = as_tuples(get_master_workload(seeded, "2026-12-01", "2026-12-31"))
+    assert rows[:2] == [(3, 7, 0, 0, None), (4, 5, 0, 0, None)]
+
+
+def test_workload_counts_refusal_as_completed(seeded):
+    """23.11 Кравчук оформив відмову (замовлення 31) → завершено 1, середній час None."""
+    rows = get_master_workload(seeded, "2026-11-23", "2026-11-23")
+    kravchuk = next(r for r in rows if r.master_id == 4)
+    assert (kravchuk.completed, kravchuk.avg_repair_days) == (1, None)
+
+
+def test_workload_unassigned_row_hidden_when_empty(seeded):
+    """Замовлення 38 отримало майстра → рядка «не призначено» немає."""
+    seeded.execute("UPDATE orders SET master_id = 4 WHERE id = 38")
+    rows = get_master_workload(seeded, "2026-11-01", "2026-11-30")
+    assert [r.master_id for r in rows] == [3, 4]
+    assert rows[1].in_progress == 6
