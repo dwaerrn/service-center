@@ -10,14 +10,17 @@ from models.employee import Employee
 from services.part_service import (
     PartError,
     add_part,
+    get_order_parts,
     get_part,
     receive_stock,
+    return_part,
     search_parts,
     update_part,
+    use_part,
 )
 
 # id працівників у демо-даних
-ADMIN, RECEIVER, MASTER1 = 1, 2, 3
+ADMIN, RECEIVER, MASTER1, MASTER2 = 1, 2, 3, 4
 
 
 @pytest.fixture
@@ -195,3 +198,131 @@ def test_only_admin_receives_stock(seeded):
     """Приймальник оформлює надходження → PartError."""
     with pytest.raises(PartError, match="лише адміністратор"):
         receive_stock(seeded, 7, 1, employee(seeded, RECEIVER))
+
+
+# --- Запчастини в замовленні ---
+# Замовлення 30 і 32 — «В ремонті», майстер 3; у 32 вже списано акумулятор (запчастина 4, 850 грн).
+
+def stock(conn, part_id: int) -> int:
+    """Поточний залишок запчастини на складі."""
+    return get_part(conn, part_id).quantity_in_stock
+
+
+def test_get_order_parts(seeded):
+    """Замовлення 32 → один рядок: акумулятор iPhone XR / 11, 1 шт. × 850 грн."""
+    parts = get_order_parts(seeded, 32)
+    assert [(p.part_id, p.name, p.quantity, p.price_at_moment, p.total) for p in parts] == [
+        (4, "Акумулятор iPhone XR / 11", 1, 850, 850)]
+
+
+def test_order_without_parts(seeded):
+    """Замовлення 30 без запчастин → порожній список."""
+    assert get_order_parts(seeded, 30) == []
+
+
+def test_use_part(seeded):
+    """Майстер 3 списує 2 роз'єми (180 грн, 12 шт.) на замовлення 30 → рядок 2 × 180, залишок 10."""
+    parts = use_part(seeded, 30, 7, 2, employee(seeded, MASTER1))
+    assert [(p.part_id, p.quantity, p.price_at_moment, p.total) for p in parts] == [
+        (7, 2, 180, 360)]
+    assert stock(seeded, 7) == 10
+
+
+def test_use_whole_stock(seeded):
+    """Списати рівно стільки, скільки є (акумулятор iPad, 1 шт.) → залишок 0."""
+    use_part(seeded, 30, 12, 1, employee(seeded, MASTER1))
+    assert stock(seeded, 12) == 0
+
+
+def test_use_same_part_again_adds_quantity(seeded, admin):
+    """Ще 1 акумулятор на замовлення 32 після зміни ціни на 900 → 2 шт. за першою ціною 850."""
+    update_part(seeded, 4, "Акумулятор iPhone XR / 11", 900, admin)
+    parts = use_part(seeded, 32, 4, 1, employee(seeded, MASTER1))
+    assert [(p.quantity, p.price_at_moment) for p in parts] == [(2, 850)]
+    assert stock(seeded, 4) == 4
+
+
+def test_price_at_moment_is_current_price(seeded, admin):
+    """Ціну роз'єму змінено на 200, потім списано → у замовленні 200 грн."""
+    update_part(seeded, 7, "Роз'єм заряджання USB Type-C", 200, admin)
+    parts = use_part(seeded, 30, 7, 1, admin)
+    assert parts[0].price_at_moment == 200
+
+
+def test_not_enough_stock(seeded):
+    """Списати 3 дисплеї iPhone 11 при залишку 2 → PartError «лише 2 шт.», нічого не змінено."""
+    with pytest.raises(PartError, match="На складі лише 2 шт."):
+        use_part(seeded, 30, 2, 3, employee(seeded, MASTER1))
+    assert stock(seeded, 2) == 2
+    assert get_order_parts(seeded, 30) == []
+
+
+def test_out_of_stock(seeded):
+    """Запчастина з нульовим залишком (динамік Xiaomi) → PartError «лише 0 шт.»."""
+    with pytest.raises(PartError, match="лише 0 шт."):
+        use_part(seeded, 30, 10, 1, employee(seeded, MASTER1))
+
+
+@pytest.mark.parametrize("order_id", [39, 34, 22, 31])
+def test_use_part_only_in_repair(seeded, admin, order_id):
+    """Прийнято / Погодження / Готово / Відмова → PartError «лише в статусі «В ремонті»»."""
+    with pytest.raises(PartError, match="лише в статусі «В ремонті»"):
+        use_part(seeded, order_id, 7, 1, admin)
+
+
+@pytest.mark.parametrize("quantity", [0, -1])
+def test_use_part_quantity_not_positive(seeded, quantity):
+    """Кількість 0 або від'ємна → PartError, залишок без змін."""
+    with pytest.raises(PartError, match="більшою за 0"):
+        use_part(seeded, 30, 7, quantity, employee(seeded, MASTER1))
+    assert stock(seeded, 7) == 12
+
+
+@pytest.mark.parametrize("order_id, part_id, message", [
+    (999, 7, "Замовлення не знайдено"),
+    (30, 999, "Оберіть запчастину"),
+    (1, 7, "вже видано"),
+])
+def test_use_part_missing_or_issued(seeded, admin, order_id, part_id, message):
+    """Неіснуюче замовлення / запчастина, видане замовлення → PartError."""
+    with pytest.raises(PartError, match=message):
+        use_part(seeded, order_id, part_id, 1, admin)
+
+
+@pytest.mark.parametrize("employee_id", [MASTER2, RECEIVER])
+def test_use_part_without_rights(seeded, employee_id):
+    """Чужий майстер або приймальник списує на замовлення 30 → PartError."""
+    with pytest.raises(PartError, match="майстер замовлення або адміністратор"):
+        use_part(seeded, 30, 7, 1, employee(seeded, employee_id))
+
+
+def test_return_part(seeded):
+    """Майстер 3 повертає акумулятор із замовлення 32 → рядок зник, залишок 5 → 6."""
+    assert return_part(seeded, 32, 4, employee(seeded, MASTER1)) == []
+    assert stock(seeded, 4) == 6
+
+
+def test_return_whole_line(seeded):
+    """Списано 3 роз'єми, повернення → на склад повертаються всі 3 (12 → 9 → 12)."""
+    master = employee(seeded, MASTER1)
+    use_part(seeded, 30, 7, 3, master)
+    return_part(seeded, 30, 7, master)
+    assert stock(seeded, 7) == 12
+
+
+def test_return_from_ready_order(seeded):
+    """Замовлення 22 «Готово» (ще не видане) → повернення дозволене."""
+    return_part(seeded, 22, 4, employee(seeded, MASTER1))
+    assert get_order_parts(seeded, 22) == []
+
+
+@pytest.mark.parametrize("employee_id, order_id, part_id, message", [
+    (ADMIN, 1, 2, "вже видано"),
+    (MASTER1, 30, 4, "немає в замовленні"),
+    (MASTER2, 32, 4, "майстер замовлення або адміністратор"),
+    (RECEIVER, 32, 4, "майстер замовлення або адміністратор"),
+])
+def test_return_part_errors(seeded, employee_id, order_id, part_id, message):
+    """Видане замовлення / запчастини немає в замовленні / немає прав → PartError."""
+    with pytest.raises(PartError, match=message):
+        return_part(seeded, order_id, part_id, employee(seeded, employee_id))

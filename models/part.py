@@ -29,3 +29,28 @@ class Part:
             price=row["price"],
             quantity_in_stock=row["quantity_in_stock"],
         )
+
+
+@dataclass
+class UsedPart:
+    """Запчастина, списана на замовлення, з ціною на момент списання."""
+
+    part_id: int
+    name: str
+    quantity: int
+    price_at_moment: float
+
+    @property
+    def total(self) -> float:
+        """Сума за рядок: кількість × ціна на момент списання."""
+        return self.quantity * self.price_at_moment
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "UsedPart":
+        """Створює запис з рядка order_parts (з назвою запчастини з JOIN)."""
+        return cls(
+            part_id=row["part_id"],
+            name=row["name"],
+            quantity=row["quantity"],
+            price_at_moment=row["price_at_moment"],
+        )

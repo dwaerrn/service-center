@@ -1,4 +1,4 @@
-"""Склад запчастин: пошук, додавання й редагування позицій, надходження на склад.
+"""Склад запчастин: пошук, додавання й редагування позицій, надходження, списання на замовлення.
 
 Залишок змінюється лише надходженням (receive_stock) і списанням на замовлення —
 у редагуванні його немає, щоб кількість не можна було «підправити» без причини.
@@ -7,10 +7,12 @@
 
 import sqlite3
 
-from config import LOW_STOCK_THRESHOLD, ROLE_ADMIN
+from config import LOW_STOCK_THRESHOLD, ROLE_ADMIN, STATUS_IN_REPAIR, STATUS_ISSUED
 from db.database import execute, fetch_all, fetch_one
 from models.employee import Employee
-from models.part import Part
+from models.order import Order
+from models.part import Part, UsedPart
+from services.order_service import can_edit_repair_info, get_order
 
 MSG_NO_RIGHTS = "Керувати складом може лише адміністратор"
 
@@ -105,3 +107,77 @@ def receive_stock(conn: sqlite3.Connection, part_id: int, quantity: int,
         execute(conn, "UPDATE parts SET quantity_in_stock = quantity_in_stock + ? WHERE id = ?",
                 (quantity, part_id))
     return get_part(conn, part_id)
+
+
+# --- Запчастини в замовленні ---
+
+def get_order_parts(conn: sqlite3.Connection, order_id: int) -> list[UsedPart]:
+    """Запчастини, списані на замовлення, у порядку назв."""
+    rows = fetch_all(conn, """
+        SELECT op.*, p.name
+        FROM order_parts op
+        JOIN parts p ON p.id = op.part_id
+        WHERE op.order_id = ?
+        ORDER BY p.name""", (order_id,))
+    return [UsedPart.from_row(row) for row in rows]
+
+
+def get_order_for_parts(conn: sqlite3.Connection, order_id: int,
+                        employee: Employee) -> Order:
+    """Замовлення, із запчастинами якого працівник має право працювати, або PartError.
+
+    Права ті самі, що на діагностику й вартість: майстер замовлення або адміністратор.
+    """
+    order = get_order(conn, order_id)
+    if order is None:
+        raise PartError("Замовлення не знайдено")
+    if order.status == STATUS_ISSUED:
+        raise PartError("Замовлення вже видано — запчастини змінити не можна")
+    if not can_edit_repair_info(employee, order):
+        raise PartError("Списувати запчастини може майстер замовлення або адміністратор")
+    return order
+
+
+def use_part(conn: sqlite3.Connection, order_id: int, part_id: int, quantity: int,
+             employee: Employee) -> list[UsedPart]:
+    """Списує quantity штук на замовлення «В ремонті»; повертає оновлений перелік запчастин.
+
+    Повторне списання тієї самої запчастини додає кількість до наявного рядка, ціна
+    лишається першою: у order_parts один рядок на пару (замовлення, запчастина).
+    """
+    order = get_order_for_parts(conn, order_id, employee)
+    if order.status != STATUS_IN_REPAIR:
+        raise PartError(f"Списати запчастину можна лише в статусі «{STATUS_IN_REPAIR}»")
+    if quantity <= 0:
+        raise PartError("Кількість має бути більшою за 0")
+    part = get_part(conn, part_id)
+    if part is None:
+        raise PartError("Оберіть запчастину зі списку")
+    if part.quantity_in_stock < quantity:
+        raise PartError(f"На складі лише {part.quantity_in_stock} шт. «{part.name}»")
+    with conn:
+        execute(conn, "UPDATE parts SET quantity_in_stock = quantity_in_stock - ? WHERE id = ?",
+                (quantity, part_id))
+        execute(conn, """
+            INSERT INTO order_parts (order_id, part_id, quantity, price_at_moment)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (order_id, part_id)
+                DO UPDATE SET quantity = quantity + excluded.quantity""",
+            (order_id, part_id, quantity, part.price))
+    return get_order_parts(conn, order_id)
+
+
+def return_part(conn: sqlite3.Connection, order_id: int, part_id: int,
+                employee: Employee) -> list[UsedPart]:
+    """Повертає на склад увесь рядок (помилкове списання або відмова); до видачі техніки."""
+    get_order_for_parts(conn, order_id, employee)
+    row = fetch_one(conn, "SELECT quantity FROM order_parts WHERE order_id = ? AND part_id = ?",
+                    (order_id, part_id))
+    if row is None:
+        raise PartError("Цієї запчастини немає в замовленні")
+    with conn:
+        execute(conn, "UPDATE parts SET quantity_in_stock = quantity_in_stock + ? WHERE id = ?",
+                (row["quantity"], part_id))
+        execute(conn, "DELETE FROM order_parts WHERE order_id = ? AND part_id = ?",
+                (order_id, part_id))
+    return get_order_parts(conn, order_id)
