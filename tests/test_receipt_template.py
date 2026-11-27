@@ -48,7 +48,7 @@ def test_receipt_contains_service_details_and_terms(seeded):
         assert expected in html
     # Апостроф у «пред'явленні» екранується як &#x27; — порівнюємо вже екранований текст.
     assert all(term.replace("'", "&#x27;") in html for term in TERMS)
-    assert html.count("____________________") == 2
+    assert html.count("____________________________") == 2
 
 
 def test_rows_order_and_labels(seeded):

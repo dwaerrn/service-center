@@ -29,7 +29,7 @@ def build_receipt_html(order: Order, device: Device) -> str:
     return f"""
     <html><body style="font-size: 10pt;">
     {header_html()}
-    <h2 align="center">Квитанція про прийом техніки в ремонт
+    <h2 align="center">Квитанція про прийом техніки в ремонт<br>
         № {escape(order.order_number)}</h2>
     <p align="center">від {format_datetime(order.created_at)}</p>
     {details_table_html(order, device)}
@@ -83,11 +83,16 @@ def terms_html() -> str:
 
 
 def signatures_html(order: Order) -> str:
-    """Місця для підписів: клієнт здав техніку, приймальник прийняв."""
+    """Місця для підписів: клієнт здав техніку, приймальник прийняв.
+
+    ПІБ — під лінією, а не поруч: на аркуші A4 «лінія / ПІБ» не вміщується в пів ширини.
+    """
     return f"""
     <br><table width="100%" cellpadding="4"><tr>
       <td width="50%">Техніку здав, з умовами згоден:<br><br>
-          ____________________ / {escape(order.client_name)}</td>
+          ____________________________<br>
+          <span style="font-size: 8pt;">{escape(order.client_name)}</span></td>
       <td width="50%">Техніку прийняв:<br><br>
-          ____________________ / {escape(order.receiver_name)}</td>
+          ____________________________<br>
+          <span style="font-size: 8pt;">{escape(order.receiver_name)}</span></td>
     </tr></table>"""

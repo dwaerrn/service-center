@@ -9,8 +9,8 @@ import sqlite3
 
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFormLayout, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from config import STATUS_ISSUED
 from models.employee import Employee
@@ -21,6 +21,7 @@ from services.order_service import (OrderError, assign_master, available_statuse
 from ui.dialogs.order_parts_card import OrderPartsCard
 from ui.formatting import (format_datetime, format_phone, money_to_text, parse_money,
                            short_name)
+from ui.receipt import print_receipt, save_receipt_pdf
 from ui.styles import STATUS_COLORS
 
 # Лише новий статус: попередній видно в рядку вище, а «X → Y» не вміщується в ширину.
@@ -49,6 +50,7 @@ class OrderDialog(QDialog):
         header.addSpacing(12)
         header.addWidget(self.status_label)
         header.addStretch()
+        header.addWidget(self._build_receipt_button())
         close_button = QPushButton("Закрити")
         close_button.setObjectName("secondaryButton")
         close_button.clicked.connect(self.accept)
@@ -69,6 +71,16 @@ class OrderDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(header)
         layout.addLayout(columns)
+
+    def _build_receipt_button(self) -> QPushButton:
+        """«Квитанція» з меню: друк або PDF. У будь-якому статусі — щоб передрукувати загублену."""
+        menu = QMenu(self)
+        menu.addAction("Друк…", lambda: print_receipt(self.conn, self.order_id, self))
+        menu.addAction("Зберегти PDF…", lambda: save_receipt_pdf(self.conn, self.order_id, self))
+        button = QPushButton("Квитанція")
+        button.setObjectName("secondaryButton")
+        button.setMenu(menu)
+        return button
 
     @staticmethod
     def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
