@@ -1,7 +1,6 @@
 """Головне вікно: шапка з поточним користувачем і вкладки, доступні його ролі.
 
-Права доступу до розділів — лише в ROLE_TABS. Нереалізовані розділи — заглушки
-в _create_tab(); нова вкладка підключається там же.
+Права доступу до розділів — лише в ROLE_TABS; віджет вкладки створює _create_tab().
 """
 
 import sqlite3
@@ -13,6 +12,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QPushBu
 import config
 from models.employee import Employee
 from ui.clients_tab import ClientsTab
+from ui.employees_tab import EmployeesTab
 from ui.orders_tab import OrdersTab
 from ui.parts_tab import PartsTab
 from ui.reports_tab import ReportsTab
@@ -90,19 +90,16 @@ class MainWindow(QMainWindow):
         return header
 
     def _create_tab(self, tab_name: str) -> QWidget:
-        """Повертає віджет вкладки; для ще не реалізованих розділів — заглушку."""
+        """Повертає віджет вкладки за назвою з ROLE_TABS."""
         if tab_name == TAB_ORDERS:
             return OrdersTab(self.conn, self.employee)
         if tab_name == TAB_CLIENTS:
             return ClientsTab(self.conn)
         if tab_name == TAB_PARTS:
             return PartsTab(self.conn, self.employee)
-        if tab_name == TAB_REPORTS:
-            return ReportsTab(self.conn)
-        placeholder = QLabel(f"Розділ «{tab_name}» у розробці")
-        placeholder.setObjectName("subtitle")
-        placeholder.setAlignment(Qt.AlignCenter)
-        return placeholder
+        if tab_name == TAB_EMPLOYEES:
+            return EmployeesTab(self.conn, self.employee)
+        return ReportsTab(self.conn)
 
     def logout(self) -> None:
         """Закриває вікно з позначкою, що користувач вийшов (а не закрив програму)."""
