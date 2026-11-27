@@ -1,4 +1,4 @@
-"""Картка замовлення: дані, майстер, діагностика й вартість, кнопки переходів, історія.
+"""Картка замовлення: дані, майстер, діагностика й вартість, переходи, запчастини, історія.
 
 Кожна дія (призначити майстра, зберегти дані ремонту, змінити статус) зберігається
 одразу, після неї картка перечитує замовлення з БД. Доступність кнопок — за правилами
@@ -18,6 +18,7 @@ from services.order_service import (OrderError, assign_master, available_statuse
                                     can_assign_master, can_edit_repair_info, change_status,
                                     get_masters, get_order, get_status_history,
                                     update_repair_info)
+from ui.dialogs.order_parts_card import OrderPartsCard
 from ui.formatting import (format_datetime, format_phone, money_to_text, parse_money,
                            short_name)
 from ui.styles import STATUS_COLORS
@@ -33,7 +34,7 @@ class OrderDialog(QDialog):
         self.conn = conn
         self.order_id = order_id
         self.employee = employee
-        self.setMinimumSize(1060, 620)
+        self.setMinimumSize(1060, 700)
         self._build_ui()
         self.refresh()
 
@@ -60,6 +61,8 @@ class OrderDialog(QDialog):
         columns.addLayout(left, stretch=5)
         right = QVBoxLayout()
         right.addWidget(self._build_actions_card())
+        self.parts_card = OrderPartsCard(self.conn, self.employee)
+        right.addWidget(self.parts_card)
         right.addWidget(self._build_history_card(), stretch=1)
         columns.addLayout(right, stretch=7)
 
@@ -177,6 +180,7 @@ class OrderDialog(QDialog):
         self._fill_info()
         self._fill_repair()
         self._fill_actions()
+        self.parts_card.refresh(order)
         self._fill_history()
 
     def _fill_info(self) -> None:
@@ -240,8 +244,8 @@ class OrderDialog(QDialog):
         history = get_status_history(self.conn, self.order_id)
         self.history_table.setRowCount(len(history))
         for row, change in enumerate(history):
-            values = [format_datetime(change.changed_at), change.new_status, short_name(change.changed_by_name),
-                      change.comment or ""]
+            values = [format_datetime(change.changed_at), change.new_status,
+                      short_name(change.changed_by_name), change.comment or ""]
             for column, value in enumerate(values):
                 self.history_table.setItem(row, column, QTableWidgetItem(value))
         self.history_table.resizeRowsToContents()
@@ -276,8 +280,8 @@ class OrderDialog(QDialog):
         """Перехід з необов'язковим коментарем; «Скасувати» у запиті — перехід не виконується."""
         # Інакше майстер впише вартість, натисне «Готово» і отримає «вкажіть вартість».
         if can_edit_repair_info(self.employee, self.order) and self.repair_info_changed():
-            QMessageBox.information(self, "Незбережені дані",
-                                    "Спершу збережіть дані ремонту (кнопка «Зберегти дані ремонту»).")
+            QMessageBox.information(self, "Незбережені дані", "Спершу збережіть дані ремонту "
+                                    "(кнопка «Зберегти дані ремонту»).")
             return
         comment, ok = QInputDialog.getText(self, f"Статус «{new_status}»",
                                            "Коментар (необов'язково):")
