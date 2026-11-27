@@ -71,5 +71,5 @@ LOW_STOCK_THRESHOLD = 2
 
 SERVICE_NAME = "ФіксПоінт"
 SERVICE_DESCRIPTION = "Сервісний центр ремонту смартфонів, планшетів і ноутбуків"
-SERVICE_ADDRESS = "м. Житомир, вул. Майстерна, 7"
-SERVICE_PHONE = "+38 (067) 000-12-34"
+SERVICE_ADDRESS = "м. Рівне, вул. Студентська, 14"
+SERVICE_PHONE = "+38 (067) 067-67-67"
