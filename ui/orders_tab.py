@@ -18,12 +18,14 @@ from models.order import Order
 from services.order_service import get_masters, get_orders
 from ui.dialogs.new_order_dialog import NewOrderDialog
 from ui.dialogs.order_dialog import OrderDialog
-from ui.formatting import format_date, format_money
+from ui.formatting import format_date, format_money, short_name
 from ui.styles import STATUS_COLORS, TEXT_MUTED
 
 COLUMNS = ["Номер", "Прийнято", "Клієнт", "Пристрій", "Несправність", "Майстер", "Статус",
            "Вартість"]
 COLUMN_NUMBER = 0
+COLUMN_CLIENT = 2
+COLUMN_DEVICE = 3
 COLUMN_PROBLEM = 4
 COLUMN_MASTER = 5
 COLUMN_STATUS = 6
@@ -138,8 +140,11 @@ class OrdersTab(QWidget):
         self.table.doubleClicked.connect(self.open_order)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        # Опис несправності буває довгим — забирає вільне місце й обрізається «…».
-        header.setSectionResizeMode(COLUMN_PROBLEM, QHeaderView.Stretch)
+        # Довгі тексти ділять вільне місце порівну й обрізаються «…» (повністю — у підказці):
+        # якби й вони підлаштовувались під вміст, при 1100 px «Статус» і «Вартість» ховались
+        # за горизонтальною прокруткою.
+        for column in (COLUMN_CLIENT, COLUMN_DEVICE, COLUMN_PROBLEM):
+            header.setSectionResizeMode(column, QHeaderView.Stretch)
         # Майстру колонка «Майстер» нічого не дає: у його списку там скрізь він сам.
         self.table.setColumnHidden(COLUMN_MASTER, self.is_master)
         return self.table
@@ -165,15 +170,21 @@ class OrdersTab(QWidget):
 
     def _fill_row(self, row: int, order: Order) -> None:
         """id замовлення зберігається в UserRole першої клітинки рядка."""
+        master = short_name(order.master_name) if order.master_name else NO_MASTER
         values = [order.order_number, format_date(order.created_at), order.client_name,
                   order.device_title, order.problem_description,
-                  order.master_name or NO_MASTER, order.status, self._cost_text(order)]
+                  master, order.status, self._cost_text(order)]
         for column, value in enumerate(values):
             self.table.setItem(row, column, QTableWidgetItem(value))
         self.table.item(row, COLUMN_NUMBER).setData(Qt.UserRole, order.id)
+        # Підказки — для тексту, який у вузькому вікні обрізається або скорочується.
+        self.table.item(row, COLUMN_CLIENT).setToolTip(order.client_name)
+        self.table.item(row, COLUMN_DEVICE).setToolTip(order.device_title)
         self.table.item(row, COLUMN_PROBLEM).setToolTip(order.problem_description)
         if order.master_id is None:
             self.table.item(row, COLUMN_MASTER).setForeground(QColor(TEXT_MUTED))
+        else:
+            self.table.item(row, COLUMN_MASTER).setToolTip(order.master_name)
         self.table.item(row, COLUMN_COST).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         status_item = self.table.item(row, COLUMN_STATUS)
         status_item.setBackground(QColor(STATUS_COLORS[order.status]))
