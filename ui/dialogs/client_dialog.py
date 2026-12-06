@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFo
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from models.client import Client
+from models.employee import Employee
 from services.client_service import (ClientError, add_client, get_client_devices,
                                      update_client)
 from ui.dialogs.device_dialog import DeviceDialog
@@ -23,10 +24,11 @@ DEVICE_COLUMNS = ["Тип", "Пристрій", "Серійний номер"]
 class ClientDialog(QDialog):
     """client=None — новий клієнт; інакше редагування. Збережений клієнт — у self.client."""
 
-    def __init__(self, conn: sqlite3.Connection, client: Client | None = None,
-                 parent=None) -> None:
+    def __init__(self, conn: sqlite3.Connection, employee: Employee,
+                 client: Client | None = None, parent=None) -> None:
         super().__init__(parent)
         self.conn = conn
+        self.employee = employee
         self.client = client
         self.devices = []
         self.setWindowTitle(f"Клієнт: {client.full_name}" if client else "Новий клієнт")
@@ -115,7 +117,7 @@ class ClientDialog(QDialog):
                 self.devices_table.setItem(row, column, QTableWidgetItem(value))
 
     def add_device(self) -> None:
-        if DeviceDialog(self.conn, self.client.id, parent=self).exec():
+        if DeviceDialog(self.conn, self.employee, self.client.id, parent=self).exec():
             self.refresh_devices()
 
     def edit_device(self) -> None:
@@ -123,7 +125,8 @@ class ClientDialog(QDialog):
         if row < 0:
             QMessageBox.information(self, "Пристрої", "Оберіть пристрій у списку.")
             return
-        if DeviceDialog(self.conn, self.client.id, self.devices[row], parent=self).exec():
+        if DeviceDialog(self.conn, self.employee, self.client.id, self.devices[row],
+                        parent=self).exec():
             self.refresh_devices()
 
     def save(self) -> None:
@@ -131,9 +134,9 @@ class ClientDialog(QDialog):
         fields = (self.name_edit.text(), self.phone_edit.text(), self.email_edit.text())
         try:
             if self.client:
-                self.client = update_client(self.conn, self.client.id, *fields)
+                self.client = update_client(self.conn, self.client.id, *fields, self.employee)
             else:
-                self.client = add_client(self.conn, *fields)
+                self.client = add_client(self.conn, *fields, self.employee)
         except ClientError as error:
             QMessageBox.warning(self, "Перевірте дані", str(error))
             return

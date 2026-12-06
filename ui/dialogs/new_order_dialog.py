@@ -104,7 +104,7 @@ class NewOrderDialog(QDialog):
             self.device_combo.setCurrentIndex(self.device_combo.findData(select_id))
 
     def new_client(self) -> None:
-        dialog = ClientDialog(self.conn, parent=self)
+        dialog = ClientDialog(self.conn, self.receiver, parent=self)
         if dialog.exec():
             # Пошук скидаємо, інакше новий клієнт може не потрапити у список.
             self.search_edit.blockSignals(True)
@@ -117,7 +117,7 @@ class NewOrderDialog(QDialog):
         if client_id is None:
             QMessageBox.information(self, "Новий пристрій", "Спершу оберіть клієнта.")
             return
-        dialog = DeviceDialog(self.conn, client_id, parent=self)
+        dialog = DeviceDialog(self.conn, self.receiver, client_id, parent=self)
         if dialog.exec():
             self.refresh_devices(select_id=dialog.device.id)
 

@@ -10,10 +10,11 @@
 import sqlite3
 from dataclasses import dataclass
 
-from config import (ROLE_MASTER, STATUS_ACCEPTED, STATUS_APPROVAL, STATUS_DIAGNOSTICS,
+from config import (ROLE_ADMIN, ROLE_MASTER, STATUS_ACCEPTED, STATUS_APPROVAL, STATUS_DIAGNOSTICS,
                     STATUS_IN_REPAIR, STATUS_ISSUED, STATUS_READY, STATUS_REFUSED,
                     STATUS_WAITING_PART, STATUSES)
 from db.database import fetch_all, fetch_one
+from models.employee import Employee
 
 # Умова «момент у періоді» для підстановки назви стовпця. Дати зберігаються з часом,
 # тому верхня межа — «раніше за наступний день», а не «<= date_to».
@@ -24,6 +25,16 @@ IN_PERIOD = "{column} >= ? AND {column} < date(?, '+1 day')"
 ACTIVE_STATUSES = (STATUS_ACCEPTED, STATUS_DIAGNOSTICS, STATUS_APPROVAL, STATUS_WAITING_PART,
                    STATUS_IN_REPAIR)
 UNASSIGNED = "не призначено"
+
+
+class ReportError(Exception):
+    """Немає прав на перегляд звітів."""
+
+
+def check_admin(employee: Employee) -> None:
+    """Звіти бачить лише адміністратор."""
+    if employee.role != ROLE_ADMIN:
+        raise ReportError("Звіти доступні лише адміністратору")
 
 
 @dataclass
@@ -91,9 +102,10 @@ def get_avg_repair_days(conn: sqlite3.Connection, date_from: str, date_to: str) 
     return row["days"]
 
 
-def get_period_summary(conn: sqlite3.Connection, date_from: str,
-                       date_to: str) -> PeriodSummary:
+def get_period_summary(conn: sqlite3.Connection, date_from: str, date_to: str,
+                       employee: Employee) -> PeriodSummary:
     """Усі показники за період одним об'єктом — для вкладки «Звіти»."""
+    check_admin(employee)
     by_status = count_orders_by_status(conn, date_from, date_to)
     revenue, issued_count = get_revenue(conn, date_from, date_to)
     return PeriodSummary(
@@ -112,13 +124,14 @@ def grouped_by_master(conn: sqlite3.Connection, sql: str, params: tuple) -> dict
     return {row[0]: row[1] for row in fetch_all(conn, sql, params)}
 
 
-def get_master_workload(conn: sqlite3.Connection, date_from: str,
-                        date_to: str) -> list[MasterLoad]:
+def get_master_workload(conn: sqlite3.Connection, date_from: str, date_to: str,
+                        employee: Employee) -> list[MasterLoad]:
     """Показники кожного майстра; рядок «не призначено» — лише якщо в ньому є що показати.
 
     Замовлення зараховується поточному майстру: якщо його передали іншому, уся історія
     «переїжджає» разом із ним (окремого журналу призначень у БД немає).
     """
+    check_admin(employee)
     marks = ", ".join("?" * len(ACTIVE_STATUSES))
     in_progress = grouped_by_master(conn, f"""
         SELECT master_id, COUNT(*) FROM orders WHERE status IN ({marks})

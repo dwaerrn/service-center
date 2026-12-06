@@ -94,12 +94,12 @@ class MainWindow(QMainWindow):
         if tab_name == TAB_ORDERS:
             return OrdersTab(self.conn, self.employee)
         if tab_name == TAB_CLIENTS:
-            return ClientsTab(self.conn)
+            return ClientsTab(self.conn, self.employee)
         if tab_name == TAB_PARTS:
             return PartsTab(self.conn, self.employee)
         if tab_name == TAB_EMPLOYEES:
             return EmployeesTab(self.conn, self.employee)
-        return ReportsTab(self.conn)
+        return ReportsTab(self.conn, self.employee)
 
     def logout(self) -> None:
         """Закриває вікно з позначкою, що користувач вийшов (а не закрив програму)."""
