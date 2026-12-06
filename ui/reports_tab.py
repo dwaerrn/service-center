@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QFrame, 
                                QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from models.employee import Employee
 from services.report_service import get_master_workload, get_period_summary
 from ui.formatting import format_days, format_money
 from ui.styles import STATUS_COLORS
@@ -25,9 +26,10 @@ MASTER_COLUMNS = ["Майстер", "У роботі", "Завершено", "В
 
 
 class ReportsTab(QWidget):
-    def __init__(self, conn: sqlite3.Connection, parent=None) -> None:
+    def __init__(self, conn: sqlite3.Connection, employee: Employee, parent=None) -> None:
         super().__init__(parent)
         self.conn = conn
+        self.employee = employee
         self._build_ui()
         self.apply_preset()
 
@@ -138,8 +140,8 @@ class ReportsTab(QWidget):
     def refresh(self) -> None:
         date_from = self.date_from.date().toString("yyyy-MM-dd")
         date_to = self.date_to.date().toString("yyyy-MM-dd")
-        summary = get_period_summary(self.conn, date_from, date_to)
-        workload = get_master_workload(self.conn, date_from, date_to)
+        summary = get_period_summary(self.conn, date_from, date_to, self.employee)
+        workload = get_master_workload(self.conn, date_from, date_to, self.employee)
         self._fill_tiles(summary, workload)
         self._fill_statuses(summary)
         self._fill_masters(workload)

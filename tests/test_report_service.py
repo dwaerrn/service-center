@@ -7,14 +7,20 @@
 import pytest
 
 import config
-from db.database import load_seed
+from db.database import fetch_one, load_seed
+from models.employee import Employee
 from services.report_service import (
     count_orders_by_status,
     get_avg_repair_days,
     get_master_workload,
     get_period_summary,
+    ReportError,
     get_revenue,
 )
+
+
+# id працівників у демо-даних
+ADMIN, RECEIVER, MASTER = 1, 2, 3
 
 
 @pytest.fixture
@@ -22,6 +28,18 @@ def seeded(conn):
     """БД у пам'яті з демо-даними."""
     load_seed(conn)
     return conn
+
+
+@pytest.fixture
+def admin(seeded):
+    """Адміністратор з демо-даних — єдиний, кому доступні звіти."""
+    return employee(seeded, ADMIN)
+
+
+def employee(conn, employee_id: int) -> Employee:
+    """Працівник з демо-даних за id."""
+    return Employee.from_row(fetch_one(conn, "SELECT * FROM employees WHERE id = ?",
+                                       (employee_id,)))
 
 
 # --- Кількість замовлень за статусами ---
@@ -115,18 +133,18 @@ def test_avg_repair_days_empty_period(seeded):
 
 # --- Підсумок ---
 
-def test_period_summary(seeded):
+def test_period_summary(seeded, admin):
     """Весь час (вересень–листопад) → 39 замовлень, 29 130 грн, 17 видач, ≈3,96 дн."""
-    summary = get_period_summary(seeded, "2026-09-01", "2026-11-30")
+    summary = get_period_summary(seeded, "2026-09-01", "2026-11-30", admin)
     assert summary.orders_total == 39
     assert summary.orders_by_status[config.STATUS_ISSUED] == 21
     assert (summary.revenue, summary.issued_count) == (29130.0, 17)
     assert summary.avg_repair_days == pytest.approx(3.9564, abs=1e-4)
 
 
-def test_period_summary_empty(seeded):
+def test_period_summary_empty(seeded, admin):
     """Грудень 2026 → нулі й None, без помилок (вкладка покаже «—»)."""
-    summary = get_period_summary(seeded, "2026-12-01", "2026-12-31")
+    summary = get_period_summary(seeded, "2026-12-01", "2026-12-31", admin)
     assert summary.orders_total == 0
     assert (summary.revenue, summary.issued_count, summary.avg_repair_days) == (0, 0, None)
 
@@ -139,50 +157,62 @@ def as_tuples(rows) -> list[tuple]:
              None if r.avg_repair_days is None else round(r.avg_repair_days, 4)) for r in rows]
 
 
-def test_workload_november(seeded):
+def test_workload_november(seeded, admin):
     """Листопад → Бондар 7/4/4580 грн/5,58 дн., Кравчук 5/4/450 грн/3,68 дн., непризначене 1."""
-    assert as_tuples(get_master_workload(seeded, "2026-11-01", "2026-11-30")) == [
+    assert as_tuples(get_master_workload(seeded, "2026-11-01", "2026-11-30", admin)) == [
         (3, 7, 4, 4580.0, 5.5828),
         (4, 5, 4, 450.0, 3.681),
         (None, 1, 0, 0, None),
     ]
 
 
-def test_workload_all_time(seeded):
+def test_workload_all_time(seeded, admin):
     """Весь час → Бондар 12 завершено / 19 460 грн, Кравчук 14 / 9 670 грн."""
-    rows = as_tuples(get_master_workload(seeded, "2026-09-01", "2026-11-30"))
+    rows = as_tuples(get_master_workload(seeded, "2026-09-01", "2026-11-30", admin))
     assert rows[:2] == [(3, 7, 12, 19460.0, 4.2941), (4, 5, 14, 9670.0, 3.585)]
 
 
-def test_workload_revenue_matches_total(seeded):
+def test_workload_revenue_matches_total(seeded, admin):
     """Сума виручки майстрів за весь час = загальна виручка (29 130 грн)."""
-    rows = get_master_workload(seeded, "2026-09-01", "2026-11-30")
+    rows = get_master_workload(seeded, "2026-09-01", "2026-11-30", admin)
     total, _ = get_revenue(seeded, "2026-09-01", "2026-11-30")
     assert sum(r.revenue for r in rows) == total
 
 
-def test_workload_names_sorted(seeded):
+def test_workload_names_sorted(seeded, admin):
     """Майстри за ПІБ, рядок «не призначено» — останнім."""
-    names = [r.master_name for r in get_master_workload(seeded, "2026-11-01", "2026-11-30")]
+    names = [r.master_name for r in get_master_workload(seeded, "2026-11-01", "2026-11-30", admin)]
     assert names == ["Бондар Сергій Миколайович", "Кравчук Денис Олегович", "не призначено"]
 
 
-def test_workload_in_progress_ignores_period(seeded):
+def test_workload_in_progress_ignores_period(seeded, admin):
     """Грудень (подій немає) → «у роботі» те саме (7 і 5), решта нулі й None."""
-    rows = as_tuples(get_master_workload(seeded, "2026-12-01", "2026-12-31"))
+    rows = as_tuples(get_master_workload(seeded, "2026-12-01", "2026-12-31", admin))
     assert rows[:2] == [(3, 7, 0, 0, None), (4, 5, 0, 0, None)]
 
 
-def test_workload_counts_refusal_as_completed(seeded):
+def test_workload_counts_refusal_as_completed(seeded, admin):
     """23.11 Кравчук оформив відмову (замовлення 31) → завершено 1, середній час None."""
-    rows = get_master_workload(seeded, "2026-11-23", "2026-11-23")
+    rows = get_master_workload(seeded, "2026-11-23", "2026-11-23", admin)
     kravchuk = next(r for r in rows if r.master_id == 4)
     assert (kravchuk.completed, kravchuk.avg_repair_days) == (1, None)
 
 
-def test_workload_unassigned_row_hidden_when_empty(seeded):
+def test_workload_unassigned_row_hidden_when_empty(seeded, admin):
     """Замовлення 38 отримало майстра → рядка «не призначено» немає."""
     seeded.execute("UPDATE orders SET master_id = 4 WHERE id = 38")
-    rows = get_master_workload(seeded, "2026-11-01", "2026-11-30")
+    rows = get_master_workload(seeded, "2026-11-01", "2026-11-30", admin)
     assert [r.master_id for r in rows] == [3, 4]
     assert rows[1].in_progress == 6
+
+
+# --- Права ---
+
+@pytest.mark.parametrize("employee_id", [RECEIVER, MASTER])
+def test_reports_only_for_admin(seeded, employee_id):
+    """Приймальник і майстер не отримують ні підсумків, ні завантаженості майстрів."""
+    worker = employee(seeded, employee_id)
+    with pytest.raises(ReportError, match="лише адміністратору"):
+        get_period_summary(seeded, "2026-09-01", "2026-11-30", worker)
+    with pytest.raises(ReportError, match="лише адміністратору"):
+        get_master_workload(seeded, "2026-09-01", "2026-11-30", worker)
