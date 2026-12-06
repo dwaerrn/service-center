@@ -94,7 +94,7 @@ class MainWindow(QMainWindow):
         if tab_name == TAB_ORDERS:
             return OrdersTab(self.conn, self.employee)
         if tab_name == TAB_CLIENTS:
-            return ClientsTab(self.conn)
+            return ClientsTab(self.conn, self.employee)
         if tab_name == TAB_PARTS:
             return PartsTab(self.conn, self.employee)
         if tab_name == TAB_EMPLOYEES:

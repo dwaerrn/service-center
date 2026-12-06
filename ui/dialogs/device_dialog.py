@@ -7,16 +7,18 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout
 
 from config import DEVICE_TYPES
 from models.device import Device
+from models.employee import Employee
 from services.client_service import ClientError, add_device, update_device
 
 
 class DeviceDialog(QDialog):
     """device=None — новий пристрій для client_id; інакше редагування. Результат — у self.device."""
 
-    def __init__(self, conn: sqlite3.Connection, client_id: int,
+    def __init__(self, conn: sqlite3.Connection, employee: Employee, client_id: int,
                  device: Device | None = None, parent=None) -> None:
         super().__init__(parent)
         self.conn = conn
+        self.employee = employee
         self.client_id = client_id
         self.device = device
         self.setWindowTitle("Редагування пристрою" if device else "Новий пристрій")
@@ -65,9 +67,9 @@ class DeviceDialog(QDialog):
                   self.model_edit.text(), self.serial_edit.text())
         try:
             if self.device:
-                self.device = update_device(self.conn, self.device.id, *fields)
+                self.device = update_device(self.conn, self.device.id, *fields, self.employee)
             else:
-                self.device = add_device(self.conn, self.client_id, *fields)
+                self.device = add_device(self.conn, self.client_id, *fields, self.employee)
         except ClientError as error:
             QMessageBox.warning(self, "Перевірте дані", str(error))
             return

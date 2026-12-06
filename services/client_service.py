@@ -5,12 +5,14 @@
 
 import sqlite3
 
-from config import DEVICE_TYPES
+from config import DEVICE_TYPES, ROLE_ADMIN, ROLE_RECEIVER
 from db.database import execute, fetch_all, fetch_one
 from models.client import Client
 from models.device import Device
+from models.employee import Employee
 
 MSG_PHONE_FORMAT = "Телефон має бути у форматі +380XXXXXXXXX"
+MSG_NO_RIGHTS = "Недостатньо прав для цієї дії"
 
 
 class ClientError(Exception):
@@ -74,6 +76,19 @@ def get_device(conn: sqlite3.Connection, device_id: int) -> Device | None:
     return Device.from_row(row) if row else None
 
 
+# --- Права ---
+
+def can_manage_clients(employee: Employee) -> bool:
+    """Клієнтів і пристрої ведуть приймальник та адміністратор."""
+    return employee.role in (ROLE_RECEIVER, ROLE_ADMIN)
+
+
+def check_rights(employee: Employee) -> None:
+    """Кидає ClientError, якщо працівник не може змінювати клієнтів і пристрої."""
+    if not can_manage_clients(employee):
+        raise ClientError(MSG_NO_RIGHTS)
+
+
 # --- Перевірка введених даних ---
 
 def normalize_phone(text: str) -> str:
@@ -118,9 +133,10 @@ def check_phone_is_free(conn: sqlite3.Connection, phone: str, client_id: int | N
 
 # --- Клієнти ---
 
-def add_client(conn: sqlite3.Connection, full_name: str, phone: str,
-               email: str | None = None) -> Client:
+def add_client(conn: sqlite3.Connection, full_name: str, phone: str, email: str | None,
+               employee: Employee) -> Client:
     """Реєструє нового клієнта і повертає його."""
+    check_rights(employee)
     full_name = require_text(full_name, "Вкажіть ПІБ клієнта")
     phone = normalize_phone(phone)
     email = clean_email(email)
@@ -132,8 +148,9 @@ def add_client(conn: sqlite3.Connection, full_name: str, phone: str,
 
 
 def update_client(conn: sqlite3.Connection, client_id: int, full_name: str, phone: str,
-                  email: str | None = None) -> Client:
+                  email: str | None, employee: Employee) -> Client:
     """Змінює дані клієнта і повертає оновленого клієнта."""
+    check_rights(employee)
     full_name = require_text(full_name, "Вкажіть ПІБ клієнта")
     phone = normalize_phone(phone)
     email = clean_email(email)
@@ -158,8 +175,9 @@ def check_device_fields(device_type: str, brand: str, model: str,
 
 
 def add_device(conn: sqlite3.Connection, client_id: int, device_type: str, brand: str,
-               model: str, serial_number: str | None = None) -> Device:
+               model: str, serial_number: str | None, employee: Employee) -> Device:
     """Додає клієнту новий пристрій і повертає його."""
+    check_rights(employee)
     fields = check_device_fields(device_type, brand, model, serial_number)
     with conn:
         device_id = execute(conn, "INSERT INTO devices (client_id, type, brand, model, "
@@ -168,8 +186,9 @@ def add_device(conn: sqlite3.Connection, client_id: int, device_type: str, brand
 
 
 def update_device(conn: sqlite3.Connection, device_id: int, device_type: str, brand: str,
-                  model: str, serial_number: str | None = None) -> Device:
+                  model: str, serial_number: str | None, employee: Employee) -> Device:
     """Змінює дані пристрою і повертає оновлений пристрій."""
+    check_rights(employee)
     fields = check_device_fields(device_type, brand, model, serial_number)
     with conn:
         execute(conn, "UPDATE devices SET type = ?, brand = ?, model = ?, serial_number = ? "

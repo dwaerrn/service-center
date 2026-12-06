@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLab
                                QVBoxLayout, QWidget)
 
 from models.client import Client
+from models.employee import Employee
 from services.client_service import get_client, search_clients
 from ui.dialogs.client_dialog import ClientDialog
 from ui.formatting import format_date, format_phone
@@ -22,9 +23,10 @@ CENTERED_COLUMNS = (3, 4)  # лічильники пристроїв і замо
 
 
 class ClientsTab(QWidget):
-    def __init__(self, conn: sqlite3.Connection, parent=None) -> None:
+    def __init__(self, conn: sqlite3.Connection, employee: Employee, parent=None) -> None:
         super().__init__(parent)
         self.conn = conn
+        self.employee = employee
         self._build_ui()
         self.refresh()
 
@@ -101,7 +103,7 @@ class ClientsTab(QWidget):
                 return
 
     def new_client(self) -> None:
-        dialog = ClientDialog(self.conn, parent=self)
+        dialog = ClientDialog(self.conn, self.employee, parent=self)
         if dialog.exec():
             # Скидаємо пошук, інакше новий клієнт може не потрапити у відфільтрований список.
             self.search_edit.clear()
@@ -113,7 +115,7 @@ class ClientsTab(QWidget):
         if client_id is None:
             QMessageBox.information(self, "Клієнти", "Оберіть клієнта у списку.")
             return
-        ClientDialog(self.conn, get_client(self.conn, client_id), parent=self).exec()
+        ClientDialog(self.conn, self.employee, get_client(self.conn, client_id), parent=self).exec()
         # Оновлюємо навіть після «Скасувати»: пристрої в діалозі зберігаються одразу.
         self.refresh()
         self.select_client(client_id)
